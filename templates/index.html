@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arduino IoT Dashboard</title>
+<style>
+  :root { --bg:#0f1720; --card:#18222e; --text:#e6edf3; --muted:#8b98a5; --ok:#2ea043; --bad:#da3633; --accent:#58a6ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; justify-content:space-between; align-items:center; padding:18px 28px; border-bottom:1px solid #263241; }
+  h1 { font-size:20px; margin:0; }
+  .status { padding:6px 12px; border-radius:20px; font-size:14px; font-weight:600; }
+  .on { background:rgba(46,160,67,.15); color:var(--ok); }
+  .off { background:rgba(218,54,51,.15); color:var(--bad); }
+  main { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:18px; padding:24px 28px; }
+  .card { background:var(--card); border-radius:12px; padding:18px; }
+  .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 12px; }
+  .row { display:flex; justify-content:space-between; padding:4px 0; font-size:15px; }
+  .val { font-variant-numeric:tabular-nums; font-weight:600; }
+  .big { font-size:34px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .age, .empty { color:var(--muted); font-size:12px; margin-top:10px; }
+  .bar { height:8px; background:#263241; border-radius:4px; margin-top:10px; overflow:hidden; }
+  .bar > div { height:100%; background:var(--accent); width:0; transition:width .3s; }
+  .btns { display:flex; gap:10px; }
+  .btn { flex:1; text-align:center; padding:14px 0; border-radius:8px; background:#263241; font-weight:700; }
+  .btn.pressed { background:var(--accent); color:#000; }
+  footer { color:var(--muted); font-size:12px; padding:0 28px 20px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Arduino UNO R4 WiFi — Live Sensors</h1>
+  <span id="status" class="status off">MQTT: connecting…</span>
+</header>
+<main id="cards"></main>
+<footer>Broker {{ broker }}:{{ port }} · malformed messages: <span id="errors">0</span> <span id="lasterr"></span></footer>
+
+<script>
+const fmt = (v, d=1) => (typeof v === "number" ? v.toFixed(d) : v);
+const cards = {
+  "arduino/thermo":   ["Temperature & Humidity", v => `
+      <div class="big">${fmt(v.temperature)} °C</div>
+      <div class="row"><span>Humidity</span><span class="val">${fmt(v.humidity)} %</span></div>`],
+  "arduino/distance": ["Distance", v => `
+      <div class="big">${fmt(v.distance_mm,0)} mm</div>
+      <div class="bar"><div style="width:${Math.min(100, v.distance_mm/20)}%"></div></div>`],
+  "arduino/knob":     ["Knob", v => `
+      <div class="big">${fmt(v.value,0)}</div>
+      <div class="row"><span>Pressed</span><span class="val">${v.pressed ? "YES" : "no"}</span></div>`],
+  "arduino/movement": ["Movement (IMU)", v =>
+      ["x","y","z","roll","pitch","yaw"].map(k =>
+        `<div class="row"><span>${k}</span><span class="val">${fmt(v[k],2)}${["roll","pitch","yaw"].includes(k)?" °":""}</span></div>`).join("")],
+  "arduino/buttons":  ["Buttons", v => `<div class="btns">` +
+      ["A","B","C"].map(k => `<div class="btn ${v[k] ? "pressed" : ""}">${k}</div>`).join("") + `</div>`],
+};
+
+const main = document.getElementById("cards");
+for (const [topic, [title]] of Object.entries(cards)) {
+  main.insertAdjacentHTML("beforeend",
+    `<section class="card" id="${topic.replace("/", "-")}"><h2>${title}</h2><div class="body"><div class="empty">No data yet</div></div><div class="age"></div></section>`);
+}
+
+async function refresh() {
+  try {
+    const r = await fetch("/api/sensors", {cache: "no-store"});
+    const s = await r.json();
+    const st = document.getElementById("status");
+    st.textContent = s.connected ? "MQTT: connected" : "MQTT: disconnected";
+    st.className = "status " + (s.connected ? "on" : "off");
+    document.getElementById("errors").textContent = s.errors;
+    document.getElementById("lasterr").textContent = s.last_error ? `(last: ${s.last_error})` : "";
+    for (const [topic, [, render]] of Object.entries(cards)) {
+      const el = document.getElementById(topic.replace("/", "-"));
+      const item = s.sensors[topic];
+      if (!item) continue;
+      el.querySelector(".body").innerHTML = render(item.values);
+      const age = Math.max(0, s.server_time - item.timestamp);
+      el.querySelector(".age").textContent = `updated ${age.toFixed(1)} s ago`;
+    }
+  } catch (e) {
+    const st = document.getElementById("status");
+    st.textContent = "Server unreachable";
+    st.className = "status off";
+  }
+}
+refresh();
+setInterval(refresh, 500);
+</script>
+</body>
+</html>

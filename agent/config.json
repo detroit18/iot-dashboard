@@ -1,0 +1,66 @@
+{
+  "ollama_url": "http://127.0.0.1:11434",
+  "chat_model": "qwen3.5:4b",
+  "embed_model": "nomic-embed-text",
+  "retriever": "auto",
+  "top_k": 4,
+  "knowledge_dir": "knowledge",
+  "index_file": "rag_index.json",
+  "project_dir": "..",
+  "source_files": [
+    "sensors.py",
+    "app.py",
+    "templates/index.html",
+    "tests/test_app.py"
+  ],
+  "dependencies": [
+    "Flask==3.1.2",
+    "paho-mqtt==2.1.0",
+    "pytest"
+  ],
+  "mqtt": {
+    "broker": "192.168.232.253",
+    "port": 1883,
+    "topics": [
+      "arduino/thermo",
+      "arduino/distance",
+      "arduino/knob",
+      "arduino/movement",
+      "arduino/buttons"
+    ]
+  },
+  "test_commands": [
+    "python -m py_compile sensors.py app.py tests/test_app.py",
+    "python -m pytest -v -p no:cacheprovider"
+  ],
+  "max_fix_attempts": 3,
+  "git": {
+    "remote": "origin",
+    "branch": "main",
+    "commit_prefix": "agent:"
+  },
+  "system_prompt": "You are a senior Python developer. You write complete, runnable files. Use only the libraries listed in the dependencies. Follow the provided documentation. Return ONLY the full content of the requested file inside one ```python code block, with no explanations. Never remove existing functions, classes or variables that other files import.",
+  "prompts": {
+    "sensors": {
+      "file": "sensors.py",
+      "query": "parse validate JSON MQTT payload thread safe store lock",
+      "task": "Write sensors.py for the Arduino IoT dashboard. Define TOPIC_SCHEMAS for the five topics {topics}, exceptions InvalidMessage and UnsupportedTopic, a function process_message(topic, payload) that decodes bytes, parses JSON, checks it is an object, checks required fields and types (reject bool in numeric fields, convert button/pressed fields to bool) and returns a dict. Define class SensorStore with a threading.Lock, methods update(topic, values), get(topic), record_error(msg), set_connected(state), snapshot() returning connected, errors, last_error, server_time, units and sensors for every topic (None when no data). Define handle_message(store, topic, payload) that never raises and returns True/False. REQUIRED public names (app.py and tests import them): TOPIC_SCHEMAS, TOPICS = list(TOPIC_SCHEMAS), UNITS (dict field->unit), InvalidMessage, UnsupportedTopic, process_message, SensorStore, handle_message. SensorStore must have public attributes connected, errors, last_error."
+    },
+    "app": {
+      "file": "app.py",
+      "query": "paho mqtt client VERSION2 on_connect subscribe reconnect flask jsonify",
+      "task": "Write app.py: a Flask app using sensors.SensorStore and sensors.handle_message. Read MQTT_BROKER (default {broker}) and MQTT_PORT (default {port}) from environment. Routes: / renders templates/index.html, /api/sensors returns store.snapshot() as JSON, /api/health returns status ok and mqtt_connected. Define on_connect (subscribe to all sensors.TOPICS on success), on_disconnect, on_message with paho-mqtt 2.x VERSION2 signatures, and start_mqtt() that uses reconnect_delay_set, connect_async and loop_start. Only start MQTT and app.run(host='0.0.0.0', port=5000, debug=False) under if __name__ == '__main__'. REQUIRED names used by tests: app, store, on_connect, on_disconnect, on_message, start_mqtt. Import exactly: from sensors import TOPICS, SensorStore, handle_message."
+    },
+    "tests": {
+      "file": "tests/test_app.py",
+      "query": "pytest parametrize raises monkeypatch flask test client without broker",
+      "task": "Write tests/test_app.py with pytest for sensors.py and app.py. Insert the project root into sys.path. Test valid payloads for every topic, invalid JSON, non-object JSON, missing fields, wrong types, unsupported topic, storage and retrieval, empty snapshot, thread safety, Flask / returns 200, /api/sensors JSON with and without data (monkeypatch app.store), and call on_connect/on_message/on_disconnect with SimpleNamespace fakes. Tests must not connect to any broker."
+    },
+    "dashboard_feature": {
+      "file": "app.py",
+      "mode": "append",
+      "query": "flask jsonify route api endpoint",
+      "task": "Add a new Flask route /api/topics that returns jsonify({'topics': TOPICS})."
+    }
+  }
+}

@@ -1,0 +1,8 @@
+venv/
+.venv/
+__pycache__/
+.pytest_cache/
+.aider*
+*.bak
+agent/rag_index.json
+.DS_Store
